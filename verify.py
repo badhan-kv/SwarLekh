@@ -16,6 +16,14 @@ import re
 _FILLER_RE = re.compile(r"\b(um+|uh+|erm+|like|so)\b", re.IGNORECASE)
 _SO_THAT_RE = re.compile(r"\bso that\b", re.IGNORECASE)
 _I_MEAN_RE = re.compile(r"\bi mean\b", re.IGNORECASE)
+# Spoken cues that take back what was just said ("the battery, no, not battery,
+# the cell"). A bare "no" is deliberately not one.
+_CORRECTION_RE = re.compile(
+    r"\b(?:no\W+not|no\W+no|no\W+wait|wait\W+no|no\W+sorry|sorry\W+not|(?:no|sorry)\W+i mean"
+    r"|actually\W+no|no\W+actually|scratch that|or rather)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_END_RE = re.compile(r"[.!?]+\s")
 _WORD_RE = re.compile(r"[a-z0-9']+")
 
 
@@ -32,9 +40,21 @@ def _content_words(text: str) -> set[str]:
     return set(_WORD_RE.findall(text.lower()))
 
 
-def missing_words(source: str, output: str) -> set[str]:
-    """Content words present in `source` but absent anywhere in `output`."""
-    return _content_words(source) - _content_words(output)
+def _retracted_words(source: str) -> set[str]:
+    """Words the speaker may have taken back: each correction cue plus what
+    precedes it in the same sentence (the previous one if the cue starts a new
+    sentence)."""
+    words: set[str] = set()
+    for cue in _CORRECTION_RE.finditer(source):
+        before = source[:cue.start()].rstrip(" ,.!?;:-\u2013\u2014\u2026")
+        words |= _content_words(_SENTENCE_END_RE.split(before)[-1] + " " + cue.group())
+    return words
+
+
+def missing_words(source: str, output: str, droppable: frozenset[str] = frozenset()) -> set[str]:
+    """Content words present in `source` but absent anywhere in `output`,
+    ignoring words the speaker explicitly took back."""
+    return _content_words(source) - _content_words(output) - _retracted_words(source) - droppable
 
 
 def added_words(source: str, output: str) -> set[str]:

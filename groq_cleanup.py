@@ -50,6 +50,19 @@ _SHARED_RULES = (
     "backticks."
 )
 
+_SELF_CORRECTION_RULE = (
+    "Self-corrections: when the speaker explicitly takes something back ('no, "
+    "not X', 'no wait', 'sorry, I mean', 'scratch that', 'or rather'), write "
+    "only what they meant. Remove the correction phrase, the rejected word, "
+    "and the whole abandoned start of the sentence, including words like 'the' "
+    "and 'is' that belonged to it. Never output 'not <rejected word>'. "
+    "Examples: 'the report is no not the report the invoice is overdue' "
+    "becomes 'The invoice is overdue.'; 'send it on Friday no wait send it on "
+    "Monday' becomes 'Send it on Monday.'; 'open the red sorry I mean the blue "
+    "folder' becomes 'Open the blue folder.' This applies only to an explicit correction like "
+    "this; otherwise every rule above still holds."
+)
+
 TRANSCRIBE_PROMPT = (
     "You lightly clean up a dictated speech transcript. Make ONLY these "
     "edits, nothing else: (1) remove filler words and false starts (um, uh, "
@@ -74,7 +87,7 @@ TRANSCRIBE_PROMPT = (
     "Words such as 'so', 'now', 'okay', 'like' and 'basically' usually carry "
     "meaning. Keep them. Remove one only when it is pure hesitation. Never "
     "shorten 'so that', never drop an 'if ...' or 'because ...' clause, and "
-    "never drop a negation.\n\n" + _SHARED_RULES
+    "never drop a negation.\n\n" + _SELF_CORRECTION_RULE + "\n\n" + _SHARED_RULES
 )
 
 NOTES_PROMPT = (
@@ -101,22 +114,23 @@ NOTES_PROMPT = (
     "topic group it's filed under) and disfluency-removal may change, "
     "never its wording. Preserve every piece of information and detail "
     "from the original — this is a restructuring task, not a rewriting or "
-    "summarization task. A topic header is just plain text followed by a "
-    "colon, e.g. 'Marketing Team Meeting:' on its own line, never "
-    "'**Marketing Team Meeting:**'. For bullets, start a line with a plain "
-    "'- ' and nothing else before it. Return only the structured notes, "
-    "nothing else.\n\n" + _SHARED_RULES + "\n\n"
+    "summarization task. The default is one compact bullet list with no "
+    "headings and no blank lines between bullets. Add a topic header only "
+    "over two or more points about the same subject; a point on its own gets "
+    "no header. A header is just plain text followed by a colon on its own "
+    "line, never '**like this:**'. For bullets, start a line with a plain "
+    "'- ' and nothing else before it. Return only the notes, nothing else."
+    "\n\n" + _SELF_CORRECTION_RULE + "\n\n" + _SHARED_RULES + "\n\n"
     "Example — notice each bullet keeps the speaker's exact wording, only "
     "grouped and stripped of filler:\n"
     "INPUT: so first I need to call John about the invoice by Friday um also "
     "I think we should redesign the homepage banner and uh one more thing "
     "don't forget to call John back about the invoice deadline actually\n"
     "OUTPUT:\n"
+    "- I think we should redesign the homepage banner.\n\n"
     "Calling John:\n"
     "- I need to call John about the invoice by Friday.\n"
-    "- Don't forget to call John back about the invoice deadline actually.\n\n"
-    "Website:\n"
-    "- I think we should redesign the homepage banner."
+    "- Don't forget to call John back about the invoice deadline actually."
 )
 
 PROMPTS = {
@@ -178,7 +192,32 @@ def strip_markdown(text: str) -> str:
     return re.sub(r"(?m)^[ \t]*#+[ \t]+", "", text)
 
 
+def format_notes(text: str) -> str:
+    """Enforce the notes layout whatever the model returned: a heading only over
+    two or more points, the remaining points in one list first, and no blank
+    lines inside a list."""
+    sections: list[tuple[str | None, list[str]]] = [(None, [])]
+    for line in (raw.strip() for raw in text.splitlines()):
+        if not line:
+            continue
+        if line.endswith(":") and not line.startswith("- "):
+            sections.append((line, []))
+        else:
+            sections[-1][1].append(line)
+    loose: list[str] = []
+    grouped: list[str] = []
+    for header, items in sections:
+        if header and len(items) > 1:
+            grouped.append("\n".join([header, *items]))
+        else:
+            loose.extend(items or ([header] if header else []))
+    return "\n\n".join((["\n".join(loose)] if loose else []) + grouped)
+
+
 MAX_VERIFY_RETRIES = 2
+# Notes turn sentences into bullets, so a joining "and" has no place to go;
+# insisting on it made the model emit a stray "and." on its own.
+NOTES_DROPPABLE = frozenset({"and"})
 MAX_ADDED_WORDS = 2  # transcribe mode: more new words than this means the model answered
 
 
@@ -217,6 +256,9 @@ def clean(
     def run():
         return with_retries(call, get_status=_retry_status, get_retry_after=_get_retry_after, on_retry=on_retry)
 
+    def finish(text: str) -> str:
+        return format_notes(text) if mode == MODE_NOTES else text
+
     output = run()
 
     def added(text: str) -> set[str]:
@@ -227,12 +269,13 @@ def clean(
         extra = added_words(transcript, text)
         return extra if len(extra) > MAX_ADDED_WORDS else set()
 
+    droppable = NOTES_DROPPABLE if mode == MODE_NOTES else frozenset()
     dropped: set[str] = set()
     for _ in range(max_verify_retries):
-        dropped = missing_words(transcript, output)
+        dropped = missing_words(transcript, output, droppable)
         extra = added(output)
         if not dropped and not extra:
-            return output
+            return finish(output)
         parts = []
         if dropped:
             parts.append(
@@ -260,10 +303,10 @@ def clean(
         )
         return transcript
 
-    dropped = missing_words(transcript, output)
+    dropped = missing_words(transcript, output, droppable)
     if dropped:
         print(
             "groq_cleanup: could not fully verify word preservation after "
             f"{max_verify_retries} retries — possibly missing: {', '.join(sorted(dropped))}"
         )
-    return output
+    return finish(output)

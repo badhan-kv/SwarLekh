@@ -1,3 +1,5 @@
+import pytest
+
 import verify
 
 
@@ -63,3 +65,21 @@ def test_missing_words_ignores_extra_words_in_output():
 def test_dropping_so_that_is_reported():
     assert verify.missing_words("this was so that noise stays out", "This was because noise stays out.")
     assert not verify.missing_words("so we left early", "We left early.")
+
+
+@pytest.mark.parametrize("source", [
+    "The battery is no not battery the cell is the power.",
+    "The battery is, no, not battery, the cell is the power.",
+    "The battery is... No, not battery. The cell is the power.",
+])
+def test_words_taken_back_by_the_speaker_may_be_dropped(source):
+    assert not verify.missing_words(source, "The cell is the power.")
+
+
+def test_words_outside_the_correction_are_still_protected():
+    source = "Charge it fully. The battery is no wait the cell is the power."
+    assert verify.missing_words(source, "The cell is the power.") == {"charge", "it", "fully"}
+
+
+def test_a_plain_no_is_not_a_correction():
+    assert verify.missing_words("there is no power in the cell", "Power in the cell.") == {"there", "is", "no"}

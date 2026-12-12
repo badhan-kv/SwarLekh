@@ -124,11 +124,43 @@ def test_clean_falls_back_to_transcript_when_model_keeps_answering(post, capsys)
 def test_notes_mode_may_add_topic_headers_without_triggering_guard(post):
     post.return_value = _response("Release Planning:\n- Ship the beta on Friday.")
     result = _clean(post, cr.MODE_NOTES, "ship the beta on Friday")
-    assert result.startswith("Release Planning:")
+    assert result == "- Ship the beta on Friday."
     post.assert_called_once()
 
 
 def test_clean_no_retry_when_output_already_preserves_everything(post):
     post.return_value = _response("Honestly, keep it exactly.")
     _clean(post, cr.MODE_TRANSCRIBE, "Honestly, keep it exactly.")
+    post.assert_called_once()
+
+
+def test_notes_drop_headings_over_single_points_and_blank_lines_between_bullets():
+    text = "Call Priya:\n- Call Priya.\n\nData Sheet:\n- Sheet is missing.\n\nQuotation:\n- Include shipping."
+    assert groq_cleanup.format_notes(text) == "- Call Priya.\n- Sheet is missing.\n- Include shipping."
+
+
+def test_notes_keep_headings_that_group_several_points():
+    text = "Report:\n- Send it.\n\nMount:\n- Needs a new one.\n\n- Must fit the table.\n\n- Book the lab."
+    assert groq_cleanup.format_notes(text) == (
+        "- Send it.\n\nMount:\n- Needs a new one.\n- Must fit the table.\n- Book the lab."
+    )
+
+
+def test_clean_formats_notes_but_not_transcriptions(post):
+    post.return_value = _response("Shipping:\n- Add shipping.")
+    assert _clean(post, cr.MODE_NOTES, "add shipping") == "- Add shipping."
+    post.return_value = _response("Add this:\n- shipping")
+    assert _clean(post, cr.MODE_TRANSCRIBE, "add this shipping") == "Add this:\n- shipping"
+
+
+def test_clean_accepts_a_self_correction_without_retrying(post):
+    post.return_value = _response("The cell is the power.")
+    result = _clean(post, cr.MODE_TRANSCRIBE, "The battery is no not battery the cell is the power.")
+    assert result == "The cell is the power."
+    post.assert_called_once()
+
+
+def test_notes_do_not_retry_over_a_dropped_and(post):
+    post.return_value = _response("- Send the report.\n- Book the lab.")
+    _clean(post, cr.MODE_NOTES, "send the report and book the lab")
     post.assert_called_once()

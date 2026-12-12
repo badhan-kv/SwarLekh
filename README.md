@@ -10,10 +10,15 @@ Say **"transcribe"** or **"voice dictation"** at the start of what you say
 for word-for-word cleanup: filler words, false starts, and exact repetition
 are removed and punctuation is added, but grammar is left exactly as
 spoken and nothing is paraphrased. Say **"take notes"** instead to have a
-rambling stream of thoughts reorganized into structured plain-text notes,
-grouped by topic — each point keeps your exact wording, nothing is
-summarized or blended together. If you forget the trigger phrase, it
+rambling stream of thoughts turned into a compact plain-text bullet list —
+a heading appears only over two or more points on the same subject. Each
+point keeps your exact wording, nothing is summarized or blended together. If you forget the trigger phrase, it
 defaults to transcribe mode.
+
+If you take something back out loud ("the battery, no, not battery, the
+cell is the power"), only what you meant is typed: "The cell is the
+power." This works best with a clear cue such as "no, not …", "no wait"
+or "sorry, I mean".
 
 A misheard or garbled word is kept exactly as transcribed rather than
 "corrected" to something that merely sounds plausible, and a genuinely
@@ -56,14 +61,12 @@ access) and/or its `Startup\` subfolder (to auto-start at login).
 ### Option C — build the standalone exe yourself
 
 ```
-pip install -r requirements-build.txt
-nuitka --standalone --zig --enable-plugin=tk-inter ^
-  --windows-console-mode=disable --windows-icon-from-ico=assets/swarlekh_icon.ico ^
-  --include-module=keyring.backends.Windows ^
-  --output-filename=SwarLekh.exe --output-dir=dist_nuitka tray.py
+pip install -r requirements.txt -r requirements-build.txt
+powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 ```
-Then build the installer with `ISCC.exe installer.iss` (requires
-[Inno Setup](https://jrsoftware.org/isinfo.php)).
+This builds the exe with Nuitka and then the installer (requires
+[Inno Setup 6](https://jrsoftware.org/isinfo.php)); the installer lands in
+`installer_output\`.
 
 ## Using it
 
