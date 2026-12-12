@@ -19,11 +19,11 @@ lab, the laser needs a new mount, the mount has to fit the old table" gives
 something like:
 
 ```
-- book the lab
+- Book the lab.
 
 Laser mount:
-- the laser needs a new mount
-- the mount has to fit the old table
+- The laser needs a new mount.
+- The mount has to fit the old table.
 ```
 
 If you take something back out loud ("the battery, no, not battery, the
