@@ -11,9 +11,20 @@ for word-for-word cleanup: filler words, false starts, and exact repetition
 are removed and punctuation is added, but grammar is left exactly as
 spoken and nothing is paraphrased. Say **"take notes"** instead to have a
 rambling stream of thoughts turned into a compact plain-text bullet list —
-a heading appears only over two or more points on the same subject. Each
-point keeps your exact wording, nothing is summarized or blended together. If you forget the trigger phrase, it
-defaults to transcribe mode.
+a heading appears only over two or more points on the same subject, and
+single points are listed first. Each point keeps your exact wording,
+nothing is summarized or blended together. If you forget the trigger
+phrase, it defaults to transcribe mode. For example, "take notes, book the
+lab, the laser needs a new mount, the mount has to fit the old table" gives
+something like:
+
+```
+- book the lab
+
+Laser mount:
+- the laser needs a new mount
+- the mount has to fit the old table
+```
 
 If you take something back out loud ("the battery, no, not battery, the
 cell is the power"), only what you meant is typed: "The cell is the
@@ -33,7 +44,12 @@ You'll need a free Groq API key (console.groq.com) — you'll be prompted
 for it on first launch. The free plan's per-minute and per-day limits apply
 (see your account's limits page).
 
-### Option A — one-click installer (recommended)
+### Option A — one-click installer
+
+> **Note:** release v1.0.0 (September 2026) still uses Mistral for cleanup,
+> which no longer offers free API access, so it asks for a second key and
+> pastes the raw transcript without one. Until a newer release is published,
+> use Option B or C.
 
 1. Download `SwarLekh-Setup.exe` from the
    [latest release](https://github.com/badhan-kv/SwarLekh/releases/latest).
@@ -93,6 +109,8 @@ saved.
   Windows account's key is private to that login. View or remove it
   under Control Panel → Credential Manager → Windows Credentials → entries
   named "SwarLekh".
+  If you upgraded from a version that used Mistral, its stored key is no
+  longer used and you can delete that entry.
 - **Settings** (hotkey, save location): `%LOCALAPPDATA%\SwarLekh\config.json`.
 - **Dictation history**: saved locally as JSON records, kept for 30 days
   by default, in the folder you choose (or a default `history/` folder).
@@ -116,6 +134,27 @@ saved.
 
 - The hotkey → microphone → paste flow requires a live desktop session
   (it can't run in a headless environment).
+- Cleanup depends on a language model and can get things wrong:
+  - a correction phrased with "scratch that" may come out garbled;
+  - notes mode may put two points about the same subject apart;
+  - the check for dropped words does not notice a dropped repeat of words
+    that appear elsewhere in the same dictation.
+- Groq's free plan limits how much you can dictate per minute and per day.
+  Over the limit, cleanup is skipped and the raw transcript is pasted; if
+  transcription itself is limited, the dictation fails with a notification.
+- When cleanup is skipped, times and amounts are pasted as transcribed.
+
+## Development
+
+```
+pip install -r requirements.txt -r requirements-build.txt
+python -m pytest -q
+python tools/cleanup_live_check.py
+```
+
+`cleanup_live_check.py` sends fixed test sentences to Groq with your stored
+key and prints the cleaned results; use it after changing a prompt or model
+(`--help` lists the options).
 
 ## Planned / possible future features
 
