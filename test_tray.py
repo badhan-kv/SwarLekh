@@ -1,10 +1,9 @@
+import os
 import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
-from mistralai.client.errors import SDKError
-import httpx
 
 import tray
 
@@ -23,28 +22,24 @@ def _make_app():
 def test_ensure_credentials_uses_cached_values_without_reloading():
     app = _make_app()
     app._groq_key = "already-have-one"
-    app._mistral_client = MagicMock()
     with patch("tray.config.load_config") as mock_load:
         assert app.ensure_credentials() is True
         mock_load.assert_not_called()
 
 
-@patch("tray.mistral_cleanup.make_client")
 @patch("tray.config.load_config")
-def test_ensure_credentials_loads_from_disk_when_present(mock_load, mock_make_client):
-    mock_load.return_value = {"GROQ_API_KEY": "g", "MISTRAL_API_KEY": "m"}
+def test_ensure_credentials_loads_from_disk_when_present(mock_load):
+    mock_load.return_value = {"GROQ_API_KEY": "g"}
     app = _make_app()
     assert app.ensure_credentials() is True
     assert app._groq_key == "g"
-    mock_make_client.assert_called_once_with("m")
 
 
-@patch("tray.mistral_cleanup.make_client")
 @patch("tray.config.get_credentials")
 @patch("tray.config.load_config")
-def test_ensure_credentials_prompts_when_missing(mock_load, mock_get_creds, mock_make_client):
+def test_ensure_credentials_prompts_when_missing(mock_load, mock_get_creds):
     mock_load.return_value = None
-    mock_get_creds.return_value = {"GROQ_API_KEY": "g2", "MISTRAL_API_KEY": "m2"}
+    mock_get_creds.return_value = {"GROQ_API_KEY": "g2"}
     app = _make_app()
     assert app.ensure_credentials() is True
     mock_get_creds.assert_called_once()
@@ -64,9 +59,8 @@ def test_is_auth_error_detects_requests_401():
     assert tray._is_auth_error(exc) is True
 
 
-def test_is_auth_error_detects_mistral_403():
-    response = httpx.Response(403, headers={}, text="{}")
-    exc = SDKError("forbidden", response)
+def test_is_auth_error_detects_requests_403():
+    exc = requests.exceptions.HTTPError(response=MagicMock(status_code=403))
     assert tray._is_auth_error(exc) is True
 
 
@@ -77,14 +71,12 @@ def test_is_auth_error_false_for_other_errors():
 def test_process_clears_credentials_on_auth_error():
     app = _make_app()
     app._groq_key = "bad-key"
-    app._mistral_client = MagicMock()
     resp = MagicMock(status_code=401)
     with patch("tray.groq_client.transcribe", side_effect=requests.exceptions.HTTPError(response=resp)):
         with patch("tray.config.logout") as mock_logout:
             app._process(b"fake-wav")
     mock_logout.assert_called_once()
     assert app._groq_key is None
-    assert app._mistral_client is None
 
 
 def test_on_press_does_not_block_when_credentials_missing():
@@ -106,7 +98,6 @@ def test_on_press_does_not_block_when_credentials_missing():
 def test_on_press_engages_immediately_when_credentials_already_cached():
     app = _make_app()
     app._groq_key = "g"
-    app._mistral_client = MagicMock()
     app._listener = MagicMock()
     app._listener.canonical.side_effect = lambda k: k
     with patch("tray.threading.Thread") as mock_thread:
@@ -143,7 +134,6 @@ def test_main_exits_if_startup_failed():
 def test_icon_click_starts_then_stops_recording_like_a_tap():
     app = _make_app()
     app._groq_key = "g"
-    app._mistral_client = MagicMock()
     with patch.object(app, "_recorder") as mock_recorder:
         mock_recorder.stop.return_value = b"fake-wav"
         with patch("tray.threading.Thread") as mock_thread:
@@ -193,16 +183,13 @@ def test_change_history_dir_does_nothing_if_dialog_cancelled():
     mock_set.assert_not_called()
 
 
-@patch("keys_dialog.prompt_for_keys", return_value={"GROQ_API_KEY": "new-g", "MISTRAL_API_KEY": "new-m"})
+@patch("keys_dialog.prompt_for_keys", return_value={"GROQ_API_KEY": "new-g"})
 def test_edit_api_keys_saves_and_updates_live_client(mock_prompt):
     app = _make_app()
     with patch("tray.config.save_config") as mock_save:
-        with patch("tray.mistral_cleanup.make_client", return_value="client-obj") as mock_make_client:
-            app._edit_api_keys(app._icon, None)
-    mock_save.assert_called_once_with({"GROQ_API_KEY": "new-g", "MISTRAL_API_KEY": "new-m"})
-    mock_make_client.assert_called_once_with("new-m")
+        app._edit_api_keys(app._icon, None)
+    mock_save.assert_called_once_with({"GROQ_API_KEY": "new-g"})
     assert app._groq_key == "new-g"
-    assert app._mistral_client == "client-obj"
 
 
 @patch("keys_dialog.prompt_for_keys", return_value=None)
@@ -237,9 +224,8 @@ def test_ensure_output_streams_redirects_to_log_file_when_none(monkeypatch, tmp_
 def test_process_skips_pipeline_on_empty_transcript():
     app = _make_app()
     app._groq_key = "k"
-    app._mistral_client = MagicMock()
     with patch("tray.groq_client.transcribe", return_value="   "):
-        with patch("tray.mistral_cleanup.clean") as mock_clean:
+        with patch("tray.groq_cleanup.clean") as mock_clean:
             with patch("tray.paste.paste_text") as mock_paste:
                 with patch("tray.history.record_dictation") as mock_record:
                     app._process(b"fake-wav")
@@ -341,7 +327,6 @@ def test_stale_win_key_does_not_turn_bare_ctrl_into_the_hotkey(monkeypatch):
                         lambda held, is_down=None: real_prune(held, is_down=lambda vk: vk == 0xA2))
     app = _make_app()
     app._groq_key = "g"
-    app._mistral_client = MagicMock()
     app._listener = MagicMock()
     app._listener.canonical.side_effect = lambda k: k
     app._held_keys = {keyboard.Key.cmd}  # stale: Win released earlier, never seen
@@ -369,7 +354,6 @@ def test_mic_failure_does_not_escape_the_keyboard_listener_callback():
     # must not take the hotkey down with it.
     app = _make_app()
     app._groq_key = "g"
-    app._mistral_client = MagicMock()
     app._listener = MagicMock()
     app._listener.canonical.side_effect = lambda k: k
     with patch.object(app, "_recorder") as mock_recorder, patch.object(app, "_icon"):
@@ -393,3 +377,19 @@ def test_trust_store_failure_is_non_fatal(capsys):
     with patch.dict(sys.modules, {"truststore": None}):
         tray._use_windows_trust_store()
     assert "Windows trust store" in capsys.readouterr().out
+
+
+def test_packaged_exe_logs_to_file_even_though_streams_are_not_none(monkeypatch, tmp_path):
+    # Nuitka with the console disabled hands the app streams pointing at NUL.
+    with open(os.devnull, "w") as nul:
+        monkeypatch.setattr(sys, "stdout", nul)
+        monkeypatch.setattr(sys, "stderr", nul)
+        monkeypatch.setattr(tray, "__compiled__", object(), raising=False)
+        monkeypatch.setattr(tray.config, "CONFIG_DIR", tmp_path)
+        tray._ensure_output_streams()
+        log = sys.stdout
+        try:
+            print("hello")
+        finally:
+            log.close()
+    assert (tmp_path / "swarlekh.log").read_text(encoding="utf-8").strip() == "hello"

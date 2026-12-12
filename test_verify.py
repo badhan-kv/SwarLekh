@@ -42,7 +42,7 @@ def test_missing_words_ignores_case_and_punctuation():
 
 def test_missing_words_normalizes_curly_apostrophes():
     source = "don't forget"
-    output = "don’t forget"  # curly apostrophe, as Mistral often outputs
+    output = "don’t forget"  # curly apostrophe, as models often output
     assert verify.missing_words(source, output) == set()
 
 
@@ -58,3 +58,8 @@ def test_missing_words_ignores_extra_words_in_output():
     source = "buy milk"
     output = "Groceries:\n- buy milk"
     assert verify.missing_words(source, output) == set()
+
+
+def test_dropping_so_that_is_reported():
+    assert verify.missing_words("this was so that noise stays out", "This was because noise stays out.")
+    assert not verify.missing_words("so we left early", "We left early.")

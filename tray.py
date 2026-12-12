@@ -13,10 +13,10 @@ import branding
 import command_router
 import config
 import gui_root
+import groq_cleanup
 import groq_client
 import history
 import hotkey_combo
-import mistral_cleanup
 import paste
 import single_instance
 from hotkey import HotkeyStateMachine
@@ -26,17 +26,15 @@ APP_NAME = "SwarLekh"
 
 
 def _ensure_output_streams() -> None:
-    """The packaged exe (built with --windows-console-mode=disable) has NO
-    console at all: sys.stdout/stderr are None, and any print() call would
-    crash with AttributeError the first time it runs (e.g. the very first
-    auth error or [UNCLEAR] flag). Same is true running via pythonw.exe.
-    Redirect to a log file instead of silently dropping output, so
-    diagnostics are still inspectable. Must run before anything else in
-    main()."""
-    if sys.stdout is not None and sys.stderr is not None:
+    """Send output to swarlekh.log when there is no console. Under pythonw.exe
+    sys.stdout/stderr are None; the packaged exe (Nuitka,
+    --windows-console-mode=disable) instead gets streams pointing at NUL, which
+    drop everything silently, so it is detected by __compiled__ (set by Nuitka).
+    Must run before anything else in main()."""
+    if "__compiled__" not in globals() and sys.stdout is not None and sys.stderr is not None:
         return
     config.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    log_file = open(config.CONFIG_DIR / "swarlekh.log", "a", encoding="utf-8")
+    log_file = open(config.CONFIG_DIR / "swarlekh.log", "a", encoding="utf-8", buffering=1)
     sys.stdout = log_file
     sys.stderr = log_file
 
@@ -74,14 +72,13 @@ def _log(message: str) -> None:
 
 def _is_auth_error(exc: Exception) -> bool:
     """True if `exc` looks like a rejected/invalid API key (401/403), from
-    either groq_client's requests.HTTPError or mistral_cleanup's MistralError."""
+    a requests.HTTPError from groq_client."""
     return get_status(exc) in (401, 403)
 
 
 class DictationApp:
     def __init__(self):
         self._groq_key: str | None = None
-        self._mistral_client = None
         self._recorder = audio.Recorder()
         self._icon = pystray.Icon(
             APP_NAME,
@@ -89,7 +86,7 @@ class DictationApp:
             f"{APP_NAME} (idle)",
             menu=pystray.Menu(
                 pystray.MenuItem("Toggle Recording", self._on_icon_click, default=True, visible=False),
-                pystray.MenuItem("Edit API Keys...", self._edit_api_keys),
+                pystray.MenuItem("Edit API Key...", self._edit_api_keys),
                 pystray.MenuItem("Change save location...", self._change_history_dir),
                 pystray.MenuItem("Change hotkey...", self._change_hotkey),
                 pystray.MenuItem("Quit", self._quit),
@@ -113,7 +110,7 @@ class DictationApp:
         """Use cached keys if we already have them; otherwise load from disk or
         prompt (blocking, hidden input) if missing entirely. Returns False only
         if prompting itself failed (e.g. no console attached)."""
-        if self._groq_key and self._mistral_client:
+        if self._groq_key:
             return True
         data = config.load_config()
         if data is None:
@@ -124,7 +121,6 @@ class DictationApp:
                 print("SwarLekh: no keys entered, cannot record yet.")
                 return False
         self._groq_key = data["GROQ_API_KEY"]
-        self._mistral_client = mistral_cleanup.make_client(data["MISTRAL_API_KEY"])
         return True
 
     def _resolve_credentials_async(self) -> None:
@@ -140,7 +136,7 @@ class DictationApp:
         resolution (never blocks the caller — pynput hook thread or pystray's
         icon thread, neither should be blocked on a console prompt) and
         returns False so the caller can swallow this trigger."""
-        if self._groq_key and self._mistral_client:
+        if self._groq_key:
             return True
         if not self._resolving_credentials:
             self._resolving_credentials = True
@@ -215,17 +211,16 @@ class DictationApp:
                 return
             mode, transcript = command_router.route(raw_transcript)
             try:
-                output = mistral_cleanup.clean(self._mistral_client, mode, transcript)
+                output = groq_cleanup.clean(self._groq_key, mode, transcript)
+                _log(f"cleanup done: {len(output)} chars")
             except Exception as exc:
-                if _is_auth_error(exc):
-                    raise
                 # Cleanup is a nicety; never lose the dictation because it failed
                 # (rate limit, timeout). Paste the raw transcript instead.
                 _log(f"cleanup failed ({exc!r}) — pasting the raw transcript instead")
                 traceback.print_exc()
                 self._notify("Text cleanup failed (rate limit or network) — pasted the raw transcript.")
                 output = transcript
-            if mistral_cleanup.has_unclear_segment(output):
+            if groq_cleanup.has_unclear_segment(output):
                 print(
                     "SwarLekh: part of this dictation was too unclear to "
                     "transcribe confidently — look for [UNCLEAR] in the pasted text."
@@ -238,7 +233,6 @@ class DictationApp:
                 print("SwarLekh: API key was rejected — clearing cached keys, you'll be prompted next time.")
                 config.logout()
                 self._groq_key = None
-                self._mistral_client = None
             _log(f"dictation failed: {exc!r}")
             traceback.print_exc()
             if raw_transcript and raw_transcript.strip():
@@ -352,7 +346,7 @@ class DictationApp:
     @_exclusive_dialog
     def _edit_api_keys(self, icon, item) -> None:
         """Tray menu: open the same GUI dialog used for first-run setup, with
-        both fields left blank (re-enter both, rather than pre-filling a
+        the field left blank (re-enter it, rather than pre-filling a
         decrypted value into a GUI field) — saves to Credential Manager."""
         from keys_dialog import prompt_for_keys
 
@@ -361,8 +355,7 @@ class DictationApp:
             return
         config.save_config(result)
         self._groq_key = result["GROQ_API_KEY"]
-        self._mistral_client = mistral_cleanup.make_client(result["MISTRAL_API_KEY"])
-        print("SwarLekh: API keys updated.")
+        print("SwarLekh: API key updated.")
 
     @_exclusive_dialog
     def _change_hotkey(self, icon, item) -> None:
@@ -387,7 +380,7 @@ class DictationApp:
 
 
 def _use_windows_trust_store() -> None:
-    """Make Python's TLS (requests for Groq, httpx for Mistral) trust the
+    """Make Python's TLS (requests, used for both Groq calls,) trust the
     Windows certificate store. On networks with TLS inspection the corporate
     root CA lives there, not in the certifi bundle Python ships with, which
     otherwise fails with "self-signed certificate in certificate chain"."""

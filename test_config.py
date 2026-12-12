@@ -37,7 +37,7 @@ def test_load_config_missing_file_returns_none():
 
 
 def test_save_then_load_roundtrip():
-    data = {"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"}
+    data = {"GROQ_API_KEY": "abc"}
     config.save_config(data)
 
     loaded = config.load_config()
@@ -45,13 +45,13 @@ def test_save_then_load_roundtrip():
 
 
 def test_save_config_does_not_write_keys_to_plaintext_file(isolated_config):
-    config.save_config({"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"})
+    config.save_config({"GROQ_API_KEY": "abc"})
     assert config._read_raw() == {}  # keys went to the fake vault, not the JSON file
-    assert isolated_config == {"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"}
+    assert isolated_config == {"GROQ_API_KEY": "abc"}
 
 
 def test_get_credentials_uses_cache_without_prompting(monkeypatch):
-    data = {"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"}
+    data = {"GROQ_API_KEY": "abc"}
     config.save_config(data)
 
     def fail_if_called():
@@ -63,7 +63,7 @@ def test_get_credentials_uses_cache_without_prompting(monkeypatch):
 
 
 def test_get_credentials_prompts_and_saves_when_missing(monkeypatch):
-    prompted = {"GROQ_API_KEY": "xyz", "MISTRAL_API_KEY": "uvw"}
+    prompted = {"GROQ_API_KEY": "xyz"}
     monkeypatch.setattr(config, "prompt_for_credentials", lambda: prompted)
 
     result = config.get_credentials()
@@ -78,7 +78,7 @@ def test_prompt_for_credentials_raises_eof_when_dialog_cancelled(monkeypatch):
 
 
 def test_logout_removes_keys():
-    config.save_config({"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"})
+    config.save_config({"GROQ_API_KEY": "abc"})
     assert config.logout() is True
     assert config.load_config() is None
     assert config.logout() is False
@@ -89,15 +89,15 @@ def test_load_config_migrates_old_aiVoiceDictation_config():
     config._OLD_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     config._OLD_CONFIG_PATH.write_text('{"GROQ_API_KEY": "old-groq", "MISTRAL_API_KEY": "old-mistral"}', encoding="utf-8")
 
-    assert config.load_config() == old_data
+    assert config.load_config() == {"GROQ_API_KEY": "old-groq"}
 
 
 def test_load_config_does_not_overwrite_existing_keys_with_old():
-    config.save_config({"GROQ_API_KEY": "new-groq", "MISTRAL_API_KEY": "new-mistral"})
+    config.save_config({"GROQ_API_KEY": "new-groq"})
     config._OLD_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     config._OLD_CONFIG_PATH.write_text('{"GROQ_API_KEY": "old-groq", "MISTRAL_API_KEY": "old-mistral"}', encoding="utf-8")
 
-    assert config.load_config() == {"GROQ_API_KEY": "new-groq", "MISTRAL_API_KEY": "new-mistral"}
+    assert config.load_config() == {"GROQ_API_KEY": "new-groq"}
 
 
 def test_load_config_scrubs_keys_from_old_aiVoiceDictation_file():
@@ -128,7 +128,7 @@ def test_migrate_plaintext_keys_moves_keys_out_of_this_apps_own_old_file():
 
     data = config.load_config()
 
-    assert data == {"GROQ_API_KEY": "plain-groq", "MISTRAL_API_KEY": "plain-mistral"}
+    assert data == {"GROQ_API_KEY": "plain-groq"}
     assert config._read_raw() == {"HISTORY_DIR": "/keep/me"}  # keys stripped, HISTORY_DIR kept
 
 
@@ -143,11 +143,11 @@ def test_set_history_dir_then_get_returns_it():
 
 def test_set_history_dir_preserves_existing_settings():
     config.set_history_dir("/first")
-    config.save_config({"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"})
+    config.save_config({"GROQ_API_KEY": "abc"})
     config.set_history_dir("/second")
 
     assert config._read_raw() == {"HISTORY_DIR": "/second"}
-    assert config.load_config() == {"GROQ_API_KEY": "abc", "MISTRAL_API_KEY": "def"}
+    assert config.load_config() == {"GROQ_API_KEY": "abc"}
 
 
 def test_get_hotkey_none_when_unset():

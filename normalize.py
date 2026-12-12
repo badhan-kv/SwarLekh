@@ -1,5 +1,5 @@
 """Deterministic (non-LLM) normalization of spoken time/number/currency
-phrases. Runs BEFORE the transcript reaches Mistral, so the LLM never has to
+phrases. Runs BEFORE the transcript reaches the cleanup model, so the LLM never has to
 touch numbers/times/money — it corrupted unrelated words when asked to (e.g.
 "before Thursday" -> "before 16:00" in testing). Regex only ever replaces text
 it's confident about; anything ambiguous or unmatched is left untouched rather

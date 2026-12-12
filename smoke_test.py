@@ -10,9 +10,9 @@ from pathlib import Path
 
 import command_router
 import config
+import groq_cleanup
 import groq_client
 import history
-import mistral_cleanup
 
 FILES = [
     "t1_grammar_and_hedge.wav",
@@ -24,7 +24,7 @@ FILES = [
 ]
 
 
-def run_one(path: Path, groq_key: str, mistral_client, out) -> None:
+def run_one(path: Path, groq_key: str, out) -> None:
     header = f"\n{'=' * 70}\n{path.name}\n{'=' * 70}"
     print(header)
     out.write(header + "\n")
@@ -40,12 +40,12 @@ def run_one(path: Path, groq_key: str, mistral_client, out) -> None:
     print(section)
     out.write(section + "\n")
 
-    output = mistral_cleanup.clean(mistral_client, mode, transcript)
-    section = f"\n[Mistral cleaned output]\n{output}"
+    output = groq_cleanup.clean(groq_key, mode, transcript)
+    section = f"\n[Groq cleaned output]\n{output}"
     print(section)
     out.write(section + "\n")
 
-    if mistral_cleanup.has_unclear_segment(output):
+    if groq_cleanup.has_unclear_segment(output):
         section = "\n[WARNING] output contains an [UNCLEAR] marker — review it"
         print(section)
         out.write(section + "\n")
@@ -57,12 +57,14 @@ def run_one(path: Path, groq_key: str, mistral_client, out) -> None:
 
 
 def main() -> None:
+    import truststore
+
+    truststore.inject_into_ssl()
     credentials = config.load_config()
     if credentials is None:
         print("No cached credentials found. Run: python -c \"import config; config.get_credentials()\"")
         sys.exit(1)
 
-    mistral_client = mistral_cleanup.make_client(credentials["MISTRAL_API_KEY"])
     project_dir = Path(__file__).parent
 
     with open(project_dir / "_smoke_test_output.txt", "w", encoding="utf-8") as out:
@@ -71,7 +73,7 @@ def main() -> None:
             if not path.exists():
                 print(f"Skipping missing file: {filename}")
                 continue
-            run_one(path, credentials["GROQ_API_KEY"], mistral_client, out)
+            run_one(path, credentials["GROQ_API_KEY"], out)
 
 
 if __name__ == "__main__":

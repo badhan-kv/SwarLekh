@@ -19,7 +19,9 @@ CONFIG_PATH = CONFIG_DIR / "config.json"
 _OLD_CONFIG_PATH = _LOCALAPPDATA / "aiVoiceDictation" / "config.json"
 
 KEYRING_SERVICE = "SwarLekh"
-REQUIRED_KEYS = ("GROQ_API_KEY", "MISTRAL_API_KEY")
+REQUIRED_KEYS = ("GROQ_API_KEY",)
+# No longer used, but older plaintext config files may still hold it.
+_RETIRED_KEYS = ("MISTRAL_API_KEY",)
 
 
 def _read_raw() -> dict:
@@ -61,6 +63,9 @@ def _migrate_plaintext_keys(raw: dict) -> None:
         if key_name in raw:
             del raw[key_name]
             changed = True
+    for key_name in _RETIRED_KEYS:
+        if raw.pop(key_name, None) is not None:
+            changed = True
     if changed:
         _write_raw(raw)
 
@@ -85,6 +90,9 @@ def _migrate_old_config() -> None:
         if key_name in old_data:
             del old_data[key_name]
             old_changed = True
+    for key_name in _RETIRED_KEYS:
+        if old_data.pop(key_name, None) is not None:
+            old_changed = True
     if old_changed:
         try:
             _OLD_CONFIG_PATH.write_text(json.dumps(old_data, indent=2), encoding="utf-8")
@@ -101,7 +109,7 @@ def _migrate_old_config() -> None:
 
 
 def load_config() -> dict | None:
-    """Return {"GROQ_API_KEY": ..., "MISTRAL_API_KEY": ...} if both are set
+    """Return {"GROQ_API_KEY": ...} if it is set
     (in Credential Manager), else None. Runs one-time migrations first."""
     _migrate_old_config()
     _migrate_plaintext_keys(_read_raw())

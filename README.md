@@ -2,7 +2,7 @@
 
 Hotkey-driven voice dictation for Windows: press a combo, speak, and get
 clean text (or well-structured notes) pasted at your cursor — powered by
-Groq (Whisper) for transcription and Mistral for cleanup.
+Groq for both transcription (Whisper) and cleanup (GPT-OSS 20B).
 
 ## What it does
 
@@ -24,8 +24,9 @@ the AI to guess.
 
 ## Installation
 
-You'll need a free Groq API key (console.groq.com) and a Mistral API key
-(console.mistral.ai) — you'll be prompted for both on first launch.
+You'll need a free Groq API key (console.groq.com) — you'll be prompted
+for it on first launch. The free plan's per-minute and per-day limits apply
+(see your account's limits page).
 
 ### Option A — one-click installer (recommended)
 
@@ -46,7 +47,7 @@ pip install -r requirements.txt
 python tray.py
 ```
 
-A small window pops up asking for your API keys the first time. To have
+A small window pops up asking for your API key the first time. To have
 SwarLekh start automatically, create a shortcut pointing at `pythonw.exe`
 (not `python.exe`) with argument `tray.py`, and place it in
 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\` (for Start Menu
@@ -58,7 +59,7 @@ access) and/or its `Startup\` subfolder (to auto-start at login).
 pip install -r requirements-build.txt
 nuitka --standalone --zig --enable-plugin=tk-inter ^
   --windows-console-mode=disable --windows-icon-from-ico=assets/swarlekh_icon.ico ^
-  --include-module=keyring.backends.Windows --include-package=mistralai ^
+  --include-module=keyring.backends.Windows ^
   --output-filename=SwarLekh.exe --output-dir=dist_nuitka tray.py
 ```
 Then build the installer with `ISCC.exe installer.iss` (requires
@@ -79,26 +80,26 @@ notification explains why; a recording with no speech also shows a
 notification. Diagnostics (with timestamps) go to
 `%LOCALAPPDATA%\SwarLekh\swarlekh.log`.
 
-Other tray menu options: **"Edit API Keys..."** to update your Groq/Mistral
-keys, and **"Change save location..."** to choose where transcripts are
+Other tray menu options: **"Edit API Key..."** to update your Groq
+key, and **"Change save location..."** to choose where transcripts are
 saved.
 
 ## Where your data lives
 
-- **API keys**: Windows Credential Manager, never a plaintext file. Each
-  Windows account's keys are private to that login. View or remove them
+- **API key**: Windows Credential Manager, never a plaintext file. Each
+  Windows account's key is private to that login. View or remove it
   under Control Panel → Credential Manager → Windows Credentials → entries
   named "SwarLekh".
 - **Settings** (hotkey, save location): `%LOCALAPPDATA%\SwarLekh\config.json`.
 - **Dictation history**: saved locally as JSON records, kept for 30 days
   by default, in the folder you choose (or a default `history/` folder).
-- Nothing is uploaded anywhere except the two API calls per dictation —
-  Groq for transcription, Mistral for cleanup.
+- Nothing is uploaded anywhere except Groq's API: the
+  audio for transcription, then the transcript for cleanup.
 
 ## Privacy & security notes
 
-- Keys are sent only as an `Authorization` header to Groq's and Mistral's
-  official API endpoints over HTTPS — never logged or written anywhere else.
+- The key is sent only as an `Authorization` header to Groq's official
+  API endpoints over HTTPS — never logged or written anywhere else.
 - The clipboard briefly holds your dictated text to paste it, then is
   restored to whatever it held before — dictated text doesn't linger in
   Windows Clipboard History or Cloud Clipboard sync.

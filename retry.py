@@ -1,4 +1,4 @@
-"""Generic retry-with-backoff helper shared by groq_client.py and mistral_cleanup.py."""
+"""Generic retry-with-backoff helper shared by groq_client.py and groq_cleanup.py."""
 
 import random
 import time
@@ -10,7 +10,7 @@ MAX_BACKOFF_SECONDS = 30
 
 def get_status(exc: Exception) -> int | None:
     """Extract an HTTP status code from an exception, trying the two shapes
-    used across this codebase: a direct `.status_code` (Mistral SDK errors)
+    used across this codebase: a direct `.status_code`
     or a nested `.response.status_code` (requests' HTTPError)."""
     status = getattr(exc, "status_code", None)
     if status is not None:
