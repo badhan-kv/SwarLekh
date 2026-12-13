@@ -15,6 +15,10 @@ python -m nuitka --standalone --zig --enable-plugin=tk-inter --windows-console-m
     --output-dir=dist_nuitka --output-filename=SwarLekh.exe --assume-yes-for-downloads tray.py
 if ($LASTEXITCODE -ne 0) { throw "Nuitka build failed ($LASTEXITCODE)" }
 
+# Nothing personal or secret may end up in a published installer.
+python tools/scan_build.py dist_nuitka/tray.dist
+if ($LASTEXITCODE -ne 0) { throw "Build contains a key or the user name; installer not made" }
+
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

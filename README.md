@@ -75,7 +75,8 @@ access) and/or its `Startup\` subfolder (to auto-start at login).
 pip install -r requirements.txt -r requirements-build.txt
 powershell -ExecutionPolicy Bypass -File tools\build_installer.ps1
 ```
-This builds the exe with Nuitka and then the installer (requires
+This builds the exe with Nuitka, checks it for stray keys or user names
+(`tools/scan_build.py`), then builds the installer (requires
 [Inno Setup 6](https://jrsoftware.org/isinfo.php)); the installer lands in
 `installer_output\`.
 
