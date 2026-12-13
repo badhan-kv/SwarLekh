@@ -6,7 +6,7 @@
 ; on install or uninstall.
 
 #define MyAppName "SwarLekh"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Khushaldas Vasant Badhan"
 #define MyAppExeName "SwarLekh.exe"
 

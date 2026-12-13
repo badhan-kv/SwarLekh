@@ -44,12 +44,7 @@ You'll need a free Groq API key (console.groq.com) — you'll be prompted
 for it on first launch. The free plan's per-minute and per-day limits apply
 (see your account's limits page).
 
-### Option A — one-click installer
-
-> **Note:** release v1.0.0 (September 2026) still uses Mistral for cleanup,
-> which no longer offers free API access, so it asks for a second key and
-> pastes the raw transcript without one. Until a newer release is published,
-> use Option B or C.
+### Option A — one-click installer (recommended)
 
 1. Download `SwarLekh-Setup.exe` from the
    [latest release](https://github.com/badhan-kv/SwarLekh/releases/latest).
